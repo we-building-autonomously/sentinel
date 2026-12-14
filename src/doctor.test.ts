@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { runDoctor, summarizeDoctor, doctorExitCode, type DoctorInput } from "./doctor.js";
 
 const base: DoctorInput = {
@@ -37,6 +37,19 @@ describe("runDoctor", () => {
     expect(get(checks, "Chromium").status).toBe("fail");
     expect(get(checks, "Chromium").detail).toContain("playwright install");
     expect(doctorExitCode(checks)).toBe(1);
+  });
+
+  it("skips local Chromium checks when a remote browser is configured", async () => {
+    const launch = vi.fn(async () => ({ ok: false }));
+    const missing = await runDoctor({ ...base, remoteBrowserConfigured: true, browserPath: null, launch });
+    expect(doctorExitCode(missing)).toBe(0);
+    expect(get(missing, "Remote Chromium").detail).toMatch(/when a run starts/);
+    expect(get(missing, "Chromium")).toBeUndefined();
+
+    const installed = await runDoctor({ ...base, remoteBrowserConfigured: true, launch });
+    expect(doctorExitCode(installed)).toBe(0);
+    expect(get(installed, "Browser launch")).toBeUndefined();
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it("warns when the runs dir is not writable", async () => {

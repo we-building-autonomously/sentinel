@@ -496,12 +496,15 @@ function approveCommand(args: string[]): void {
 
 async function doctorCommand(): Promise<void> {
   // Gather the real environment snapshot, then run the pure checks.
+  const remoteBrowserConfigured = Boolean(process.env.SENTINEL_CDP_ENDPOINT);
   let browserPath: string | null = null;
-  try {
-    const p = chromium.executablePath();
-    browserPath = p && fs.existsSync(p) ? p : null;
-  } catch {
-    browserPath = null;
+  if (!remoteBrowserConfigured) {
+    try {
+      const p = chromium.executablePath();
+      browserPath = p && fs.existsSync(p) ? p : null;
+    } catch {
+      browserPath = null;
+    }
   }
 
   let runsWritable = true;
@@ -546,6 +549,7 @@ async function doctorCommand(): Promise<void> {
   const checks = await runDoctor({
     nodeVersion: process.version,
     apiKey,
+    remoteBrowserConfigured,
     browserPath,
     runsWritable,
     ping,

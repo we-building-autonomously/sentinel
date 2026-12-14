@@ -17,6 +17,8 @@ export interface DoctorInput {
   nodeVersion: string;
   /** ANTHROPIC_API_KEY value, if set. */
   apiKey?: string;
+  /** Whether a remote Chromium endpoint is configured. Never pass its URL. */
+  remoteBrowserConfigured?: boolean;
   /** Path to the installed Chromium, or null if not found. */
   browserPath?: string | null;
   /** Whether the runs output directory is writable. */
@@ -64,28 +66,36 @@ export async function runDoctor(input: DoctorInput): Promise<Check[]> {
       : "ANTHROPIC_API_KEY not set — required for run/suite (init, watch, history work without it). Get a key: https://console.anthropic.com/settings/keys",
   });
 
-  checks.push({
-    name: "Chromium",
-    status: input.browserPath ? "ok" : "fail",
-    detail: input.browserPath ? `installed at ${input.browserPath}` : "not installed — run: npx playwright install chromium",
-  });
-
-  // A binary on disk isn't the same as a browser that launches — exercise it.
-  // (Skip if it isn't even installed; the check above already failed.)
-  if (input.launch && input.browserPath) {
-    let res: { ok: boolean; error?: string };
-    try {
-      res = await input.launch();
-    } catch (err) {
-      res = { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
+  if (input.remoteBrowserConfigured) {
     checks.push({
-      name: "Browser launch",
-      status: res.ok ? "ok" : "fail",
-      detail: res.ok
-        ? "Chromium launches cleanly"
-        : `Chromium failed to launch: ${(res.error ?? "unknown error").split("\n")[0].slice(0, 160)} — try: npx playwright install-deps`,
+      name: "Remote Chromium",
+      status: "ok",
+      detail: "SENTINEL_CDP_ENDPOINT is set; connection is checked when a run starts",
     });
+  } else {
+    checks.push({
+      name: "Chromium",
+      status: input.browserPath ? "ok" : "fail",
+      detail: input.browserPath ? `installed at ${input.browserPath}` : "not installed — run: npx playwright install chromium",
+    });
+
+    // A binary on disk isn't the same as a browser that launches — exercise it.
+    // (Skip if it isn't even installed; the check above already failed.)
+    if (input.launch && input.browserPath) {
+      let res: { ok: boolean; error?: string };
+      try {
+        res = await input.launch();
+      } catch (err) {
+        res = { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+      checks.push({
+        name: "Browser launch",
+        status: res.ok ? "ok" : "fail",
+        detail: res.ok
+          ? "Chromium launches cleanly"
+          : `Chromium failed to launch: ${(res.error ?? "unknown error").split("\n")[0].slice(0, 160)} — try: npx playwright install-deps`,
+      });
+    }
   }
 
   checks.push({
